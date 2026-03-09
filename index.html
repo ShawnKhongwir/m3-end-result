@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Post-Match Standings</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,700;0,900;1,900&display=swap');
+
+        body {
+            /* 1920x1080 canvas for OBS */
+            width: 1920px;
+            height: 1080px;
+            background-color: transparent; /* Set to a color like #0a0a0a if you want a solid background */
+            font-family: 'Montserrat', sans-serif;
+            color: white;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        #leaderboard-container {
+            width: 900px;
+            background: rgba(15, 15, 20, 0.95);
+            border: 3px solid #333;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Header containing Logo and Title */
+        #header {
+            background: linear-gradient(135deg, #f39c12, #d35400);
+            display: flex;
+            align-items: center;
+            padding: 15px 30px;
+            border-bottom: 4px solid #111;
+        }
+
+        #header img {
+            height: 60px;
+            width: auto;
+            margin-right: 20px;
+        }
+
+        #header h1 {
+            margin: 0;
+            font-size: 32px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #fff;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        /* Table Structure */
+        .table-header {
+            display: flex;
+            background-color: #111;
+            padding: 12px 20px;
+            font-weight: 700;
+            font-size: 14px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 2px solid #222;
+        }
+
+        #team-list {
+            padding: 10px 20px 20px 20px;
+            opacity: 1;
+            transition: opacity 0.5s ease-in-out;
+            min-height: 528px; /* Holds exactly 12 rows (44px each) */
+        }
+
+        .team-row {
+            display: flex;
+            align-items: center;
+            padding: 8px 0;
+            height: 36px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.02), transparent);
+            margin-bottom: 4px;
+        }
+
+        /* Column Widths */
+        .col-slot { width: 10%; text-align: center; font-size: 18px; font-weight: 900; color: #555; }
+        .col-team { width: 40%; text-align: left; font-size: 20px; font-weight: 800; padding-left: 10px; letter-spacing: 1px; }
+        .col-fin { width: 15%; text-align: center; font-size: 18px; font-weight: 700; color: #ccc; }
+        .col-pos { width: 15%; text-align: center; font-size: 18px; font-weight: 700; color: #ccc; }
+        .col-total { width: 20%; text-align: center; font-size: 24px; font-weight: 900; color: #f39c12; }
+
+        /* Highlight top 3 */
+        .rank-1 { color: #f1c40f; text-shadow: 0 0 10px rgba(241, 196, 15, 0.5); }
+        .rank-2 { color: #bdc3c7; }
+        .rank-3 { color: #cd7f32; }
+
+    </style>
+</head>
+<body>
+
+    <div id="leaderboard-container">
+        <div id="header">
+            <img src="https://github.com/ShawnKhongwir/Hills_images/blob/bd26b0ee996fdb764cbfd5f7b553056605f8453f/logo.png" alt="Logo" style="height: 60px; width: auto; border-radius: 8px;">
+            <h1 id="match-title1">HILLS SHILLONG</h1>
+            <h1 id="match-title">Match 1 - Overall Standings</h1>
+        </div>
+
+        <div class="table-header">
+            <div class="col-slot">#</div>
+            <div class="col-team">Team</div>
+            <div class="col-fin">Finishes</div>
+            <div class="col-pos">Place Pts</div>
+            <div class="col-total">Total</div>
+        </div>
+
+        <div id="team-list">
+            <div style="text-align: center; padding: 20px; color: #888;">Loading Match Data...</div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const sheetID = '1Mu6kmtRnnps_Us9kL9q54Vq7PZB579vn28xsm5WvVw8'; 
+        
+        // Change this to match the EXACT name of your tab in Google Sheets (e.g., 'Match 1', 'Match 2')
+        const sheetTabName = 'match1'; 
+        
+        // This forces Google Sheets to fetch that specific tab
+        const csvUrl = `https://docs.google.com/spreadsheets/d/${sheetID}/gviz/tq?tqx=out:csv&sheet=${sheetTabName}`;
+
+        const teamsPerPage = 12; // 12-14 as requested
+        const pageDuration = 10000; // 10 seconds in milliseconds
+
+        let validTeams = [];
+        let currentPage = 0;
+
+        // Automatically update the title based on the sheet tab name
+        document.getElementById('match-title').innerText = `${sheetTabName} - STANDINGS`;
+
+        function renderPage() {
+            if (validTeams.length === 0) return;
+
+            const listContainer = document.getElementById('team-list');
+            const startIndex = currentPage * teamsPerPage;
+            const displayTeams = validTeams.slice(startIndex, startIndex + teamsPerPage);
+
+            let html = '';
+
+            displayTeams.forEach((team, index) => {
+                const actualRank = startIndex + index + 1;
+                
+                // Add shiny colors for top 3
+                let rankClass = '';
+                if (actualRank === 1) rankClass = 'rank-1';
+                else if (actualRank === 2) rankClass = 'rank-2';
+                else if (actualRank === 3) rankClass = 'rank-3';
+
+                html += `
+                    <div class="team-row">
+                        <div class="col-slot ${rankClass}">${actualRank}</div>
+                        <div class="col-team">${team.name}</div>
+                        <div class="col-fin">${team.finishes}</div>
+                        <div class="col-pos">${team.positionPts}</div>
+                        <div class="col-total">${team.total}</div>
+                    </div>
+                `;
+            });
+
+            listContainer.innerHTML = html;
+        }
+
+        function fetchAndParse() {
+            fetch(csvUrl)
+                .then(response => response.text())
+                .then(data => {
+                    const rows = data.split('\n').filter(row => row.trim().length > 0);
+                    let tempTeams = [];
+
+                    // Start at i=1 to skip header row
+                    for (let i = 1; i < rows.length; i++) {
+                        // Clean up Google's CSV formatting
+                        const cols = rows[i].split(',').map(col => col.replace(/(^"|"$)/g, '').trim());
+
+                        // IMPORTANT: Filter out rows where Team Name (cols[1]) is empty
+                        if (cols.length >= 6 && cols[1] !== "") {
+                            tempTeams.push({
+                                slot: cols[0],
+                                name: cols[1],
+                                finishes: parseInt(cols[2]) || 0,
+                                positionPts: parseInt(cols[3]) || 0,
+                                // cols[4] is 'cal', so we skip it completely
+                                total: parseInt(cols[5]) || 0
+                            });
+                        }
+                    }
+
+                    // Sort by Total Points (Highest first)
+                    // If tied, sorts by Finishes, then Position Points
+                    tempTeams.sort((a, b) => {
+                        if (b.total !== a.total) return b.total - a.total;
+                        if (b.finishes !== a.finishes) return b.finishes - a.finishes;
+                        return b.positionPts - a.positionPts;
+                    });
+
+                    validTeams = tempTeams;
+                    
+                    // Initial render if first load
+                    if (document.getElementById('team-list').innerHTML.includes('Loading')) {
+                        renderPage();
+                    }
+                })
+                .catch(err => console.error('Error fetching data:', err));
+        }
+
+        // 1. Fetch data initially
+        fetchAndParse();
+
+        // 2. Fetch fresh data in the background every 15 seconds in case you are still typing
+        setInterval(fetchAndParse, 15000);
+
+        // 3. Handle the 10-second Pagination Loop
+        setInterval(() => {
+            if (validTeams.length > teamsPerPage) {
+                const listContainer = document.getElementById('team-list');
+                
+                // Fade out
+                listContainer.style.opacity = 0;
+
+                setTimeout(() => {
+                    // Next page logic
+                    currentPage++;
+                    if (currentPage * teamsPerPage >= validTeams.length) {
+                        currentPage = 0; // Loop back to start
+                    }
+                    
+                    // Render and fade in
+                    renderPage();
+                    listContainer.style.opacity = 1;
+                }, 500); // Wait half a second for fade out before changing data
+            }
+        }, pageDuration);
+
+    </script>
+</body>
+</html>
